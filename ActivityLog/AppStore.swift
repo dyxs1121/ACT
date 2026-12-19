@@ -68,9 +68,15 @@ final class AppStore: ObservableObject {
         persistBooks()
     }
 
-    func addEntry(to bookID: UUID, date: Date, amount: Double, isRefunded: Bool) {
+    func addEntry(to bookID: UUID, date: Date, detail: String, amount: Double, isRefunded: Bool) {
         guard let index = books.firstIndex(where: { $0.id == bookID }) else { return }
-        books[index].entries.insert(RecordEntry(date: date, amount: amount, isRefunded: isRefunded), at: 0)
+        let entry = RecordEntry(
+            date: date,
+            detail: detail.trimmingCharacters(in: .whitespacesAndNewlines),
+            amount: amount,
+            isRefunded: isRefunded
+        )
+        books[index].entries.insert(entry, at: 0)
         persistBooks()
     }
 

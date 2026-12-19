@@ -7,6 +7,7 @@ struct ActivityListView: View {
     @State private var showAdd = false
     @State private var showHistory = false
     @State private var editingActivity: Activity?
+    @State private var progressActivity: Activity?
 
     private var visibleActivities: [Activity] {
         store.activities(for: selectedMonth)
@@ -49,9 +50,11 @@ struct ActivityListView: View {
                 } else {
                     List {
                         ForEach(visibleActivities) { activity in
-                            ActivityCardView(activity: activity) {
-                                editingActivity = activity
-                            }
+                            ActivityCardView(
+                                activity: activity,
+                                action: { editingActivity = activity },
+                                onAddProgress: { progressActivity = activity }
+                            )
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                             .listRowBackground(Color.clear)
@@ -105,59 +108,127 @@ struct ActivityListView: View {
                 store.updateActivity(updated)
             }
         }
+        .sheet(item: $progressActivity) { activity in
+            QuickProgressView(activity: activity) { increment in
+                var updated = activity
+                updated.progress += increment
+                store.updateActivity(updated)
+            }
+        }
     }
 }
 
 private struct ActivityCardView: View {
     let activity: Activity
     let action: () -> Void
+    let onAddProgress: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    Text(activity.title)
-                        .font(.headline)
-                        .foregroundColor(.primary)
-                        .lineLimit(2)
-                    Spacer()
-                    if activity.isCompleted {
-                        Label("已完成", systemImage: "checkmark.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.green)
-                    } else {
-                        Text("进行中")
-                            .font(.subheadline)
-                            .foregroundColor(.blue)
-                    }
-                }
-
-                GeometryReader { geometry in
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color(.systemGray5))
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(activity.isCompleted ? Color.green : Color.blue)
-                            .frame(width: geometry.size.width * CGFloat(activity.completionRatio))
-                    }
-                }
-                .frame(height: 8)
-
-                HStack {
-                    Text("进度  \(Formatting.numberString(activity.progress)) / \(Formatting.numberString(activity.target))\(activity.unit.isEmpty ? "" : " \(activity.unit)")")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Text(activity.title)
+                    .font(.headline)
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+                Spacer()
+                if activity.isCompleted {
+                    Label("已完成", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.green)
+                } else {
+                    Text("进行中")
                         .font(.subheadline)
-                        .foregroundColor(.secondary)
-                    Spacer()
-                    Text("\(Int(activity.completionRatio * 100))%")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.blue)
+                }
+                Button(action: onAddProgress) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.blue)
+                        .frame(width: 32, height: 32)
+                        .background(Color.blue.opacity(0.12))
+                        .clipShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("添加进度")
+            }
+
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color(.systemGray5))
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(activity.isCompleted ? Color.green : Color.blue)
+                        .frame(width: geometry.size.width * CGFloat(activity.completionRatio))
                 }
             }
-            .padding(16)
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .frame(height: 8)
+
+            HStack {
+                Text("进度  \(Formatting.numberString(activity.progress)) / \(Formatting.numberString(activity.target))\(activity.unit.isEmpty ? "" : " \(activity.unit)")")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Spacer()
+                Text("\(Int(activity.completionRatio * 100))%")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .onTapGesture(perform: action)
+    }
+}
+
+private struct QuickProgressView: View {
+    @Environment(\.dismiss) private var dismiss
+    let activity: Activity
+    let onSave: (Double) -> Void
+    @State private var increment = 0.0
+
+    private var unitSuffix: String {
+        activity.unit.isEmpty ? "" : " \(activity.unit)"
+    }
+
+    var body: some View {
+        NavigationView {
+            Form {
+                Section(header: Text("活动")) {
+                    Text(activity.title)
+                }
+                Section(header: Text("当前进度")) {
+                    Text("\(Formatting.numberString(activity.progress)) / \(Formatting.numberString(activity.target))\(unitSuffix)")
+                }
+                Section(
+                    header: Text("本次增加"),
+                    footer: Text("添加后：\(Formatting.numberString(activity.progress + increment))\(unitSuffix)")
+                ) {
+                    HStack {
+                        TextField("填写金额或次数", value: $increment, format: .number)
+                            .keyboardType(.decimalPad)
+                        if !activity.unit.isEmpty {
+                            Text(activity.unit)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("添加进度")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("添加") {
+                        onSave(increment)
+                        dismiss()
+                    }
+                    .disabled(increment <= 0)
+                }
+            }
+        }
     }
 }
 

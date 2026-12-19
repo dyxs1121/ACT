@@ -122,15 +122,19 @@ private struct RecordTableView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 4) {
                 Text("时间")
+                    .frame(width: 80, alignment: .leading)
+                Text("活动明细")
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text("金额")
-                    .frame(maxWidth: .infinity)
+                    .frame(width: 70, alignment: .trailing)
                 Text("是否返款")
-                    .frame(maxWidth: .infinity)
+                    .frame(width: 72)
             }
             .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
             .foregroundColor(.secondary)
             .padding(.horizontal, 16)
             .frame(height: 46)
@@ -176,14 +180,15 @@ private struct RecordTableView: View {
             }
         }
         .sheet(isPresented: $showAdd) {
-            RecordEntryEditorView(entry: nil) { date, amount, isRefunded in
-                store.addEntry(to: bookID, date: date, amount: amount, isRefunded: isRefunded)
+            RecordEntryEditorView(entry: nil) { date, detail, amount, isRefunded in
+                store.addEntry(to: bookID, date: date, detail: detail, amount: amount, isRefunded: isRefunded)
             }
         }
         .sheet(item: $editingEntry) { entry in
-            RecordEntryEditorView(entry: entry) { date, amount, isRefunded in
+            RecordEntryEditorView(entry: entry) { date, detail, amount, isRefunded in
                 var updated = entry
                 updated.date = date
+                updated.detail = detail.trimmingCharacters(in: .whitespacesAndNewlines)
                 updated.amount = amount
                 updated.isRefunded = isRefunded
                 store.updateEntry(updated, in: bookID)
@@ -198,16 +203,23 @@ private struct RecordEntryRow: View {
     let onRefundChange: (Bool) -> Void
 
     var body: some View {
-        HStack {
+        HStack(spacing: 4) {
             Text(Formatting.date.string(from: entry.date))
                 .font(.footnote)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: 80, alignment: .leading)
+            Text(entry.detail.isEmpty ? "—" : entry.detail)
+                .font(.subheadline)
+                .foregroundColor(entry.detail.isEmpty ? .secondary : .primary)
+                .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Text(Formatting.amountString(entry.amount))
                 .font(.subheadline)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity)
-            HStack(spacing: 10) {
+                .frame(width: 70, alignment: .trailing)
+            HStack(spacing: 8) {
                 RefundCircleButton(color: .red, selected: !entry.isRefunded, label: "未返款") {
                     onRefundChange(false)
                 }
@@ -215,7 +227,7 @@ private struct RecordEntryRow: View {
                     onRefundChange(true)
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: 72)
         }
         .frame(minHeight: 56)
         .contentShape(Rectangle())
@@ -255,15 +267,17 @@ private struct RefundCircleButton: View {
 private struct RecordEntryEditorView: View {
     @Environment(\.dismiss) private var dismiss
     let entry: RecordEntry?
-    let onSave: (Date, Double, Bool) -> Void
+    let onSave: (Date, String, Double, Bool) -> Void
     @State private var date: Date
+    @State private var detail: String
     @State private var amount: Double
     @State private var isRefunded: Bool
 
-    init(entry: RecordEntry?, onSave: @escaping (Date, Double, Bool) -> Void) {
+    init(entry: RecordEntry?, onSave: @escaping (Date, String, Double, Bool) -> Void) {
         self.entry = entry
         self.onSave = onSave
         _date = State(initialValue: entry?.date ?? Date())
+        _detail = State(initialValue: entry?.detail ?? "")
         _amount = State(initialValue: entry?.amount ?? 0)
         _isRefunded = State(initialValue: entry?.isRefunded ?? false)
     }
@@ -273,6 +287,9 @@ private struct RecordEntryEditorView: View {
             Form {
                 Section(header: Text("时间")) {
                     DatePicker("时间", selection: $date, displayedComponents: .date)
+                }
+                Section(header: Text("活动明细")) {
+                    TextField("填写活动明细（可选）", text: $detail)
                 }
                 Section(header: Text("金额")) {
                     HStack {
@@ -302,7 +319,7 @@ private struct RecordEntryEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("保存") {
-                        onSave(date, amount, isRefunded)
+                        onSave(date, detail, amount, isRefunded)
                         dismiss()
                     }
                     .disabled(amount < 0)
