@@ -130,8 +130,7 @@ private struct RecordTableView: View {
                 Text("是否返款")
                     .frame(maxWidth: .infinity)
             }
-            .font(.subheadline)
-            .fontWeight(.semibold)
+            .font(.subheadline.weight(.semibold))
             .foregroundColor(.secondary)
             .padding(.horizontal, 16)
             .frame(height: 46)
@@ -322,8 +321,7 @@ private struct RefundChoiceButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.subheadline)
-                .fontWeight(.semibold)
+                .font(.subheadline.weight(.semibold))
                 .foregroundColor(selected ? .white : color)
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)

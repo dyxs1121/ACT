@@ -21,7 +21,7 @@ struct ActivityListView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "calendar")
                         Text(selectedMonth.title)
-                            .fontWeight(.semibold)
+                            .font(.body.weight(.semibold))
                         Image(systemName: "chevron.down")
                             .font(.caption)
                     }
@@ -123,8 +123,7 @@ private struct ActivityCardView: View {
                     Spacer()
                     if activity.isCompleted {
                         Label("已完成", systemImage: "checkmark.circle.fill")
-                            .font(.subheadline)
-                            .fontWeight(.semibold)
+                            .font(.subheadline.weight(.semibold))
                             .foregroundColor(.green)
                     } else {
                         Text("进行中")
@@ -312,8 +311,7 @@ private struct ActivityHistoryView: View {
                                 }
                                 Spacer()
                                 Text("添加")
-                                    .font(.subheadline)
-                                    .fontWeight(.semibold)
+                                    .font(.subheadline.weight(.semibold))
                             }
                         }
                     }
