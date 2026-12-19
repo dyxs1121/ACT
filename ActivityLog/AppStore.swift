@@ -39,9 +39,8 @@ final class AppStore: ObservableObject {
         persistActivities()
     }
 
-    func deleteActivities(at offsets: IndexSet, in month: MonthSelection) {
-        let visible = activities(for: month)
-        let ids = offsets.compactMap { visible.indices.contains($0) ? visible[$0].id : nil }
+    func deleteActivities(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
         activities.removeAll { ids.contains($0.id) }
         persistActivities()
     }

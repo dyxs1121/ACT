@@ -1,5 +1,21 @@
 import SwiftUI
 
+private enum ActivityFilter: String, CaseIterable, Identifiable, Hashable {
+    case all
+    case incomplete
+    case completed
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: return "全部"
+        case .incomplete: return "未完成"
+        case .completed: return "已完成"
+        }
+    }
+}
+
 struct ActivityListView: View {
     @ObservedObject var store: AppStore
     @State private var selectedMonth = MonthSelection.current
@@ -8,9 +24,33 @@ struct ActivityListView: View {
     @State private var showHistory = false
     @State private var editingActivity: Activity?
     @State private var progressActivity: Activity?
+    @State private var searchText = ""
+    @State private var filter: ActivityFilter = .all
+
+    private var monthActivities: [Activity] {
+        store.activities(for: selectedMonth)
+    }
+
+    private var completedCount: Int {
+        monthActivities.filter { $0.isCompleted }.count
+    }
+
+    private var incompleteCount: Int {
+        monthActivities.count - completedCount
+    }
 
     private var visibleActivities: [Activity] {
-        store.activities(for: selectedMonth)
+        let keyword = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return monthActivities.filter { activity in
+            let matchesFilter: Bool
+            switch filter {
+            case .all: matchesFilter = true
+            case .incomplete: matchesFilter = !activity.isCompleted
+            case .completed: matchesFilter = activity.isCompleted
+            }
+            let matchesKeyword = keyword.isEmpty || activity.title.localizedCaseInsensitiveContains(keyword)
+            return matchesFilter && matchesKeyword
+        }
     }
 
     var body: some View {
@@ -33,7 +73,45 @@ struct ActivityListView: View {
                     .clipShape(Capsule())
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 12)
+                .padding(.bottom, 10)
+
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(.secondary)
+                        TextField("搜索活动关键词", text: $searchText)
+                            .disableAutocorrection(true)
+                        if !searchText.isEmpty {
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("清空搜索")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color(.secondarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                    Picker("显示活动", selection: $filter) {
+                        ForEach(ActivityFilter.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+
+                    Text("已完成 \(completedCount) · 未完成 \(incompleteCount)")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
 
                 if visibleActivities.isEmpty {
                     Spacer()
@@ -41,10 +119,12 @@ struct ActivityListView: View {
                         Image(systemName: "checklist")
                             .font(.system(size: 42, weight: .light))
                             .foregroundColor(.secondary)
-                        Text("本月还没有活动")
+                        Text(monthActivities.isEmpty ? "本月还没有活动" : "没有符合条件的活动")
                             .foregroundColor(.secondary)
-                        Button("添加活动") { showAdd = true }
-                            .buttonStyle(.borderedProminent)
+                        if monthActivities.isEmpty {
+                            Button("添加活动") { showAdd = true }
+                                .buttonStyle(.borderedProminent)
+                        }
                     }
                     Spacer()
                 } else {
@@ -59,7 +139,12 @@ struct ActivityListView: View {
                             .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                             .listRowBackground(Color.clear)
                         }
-                        .onDelete { store.deleteActivities(at: $0, in: selectedMonth) }
+                        .onDelete { offsets in
+                            let ids = Set(offsets.compactMap {
+                                visibleActivities.indices.contains($0) ? visibleActivities[$0].id : nil
+                            })
+                            store.deleteActivities(ids: ids)
+                        }
                     }
                     .listStyle(.plain)
                 }
@@ -183,12 +268,20 @@ private struct ActivityCardView: View {
 
 private struct QuickProgressView: View {
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var inputFocused: Bool
     let activity: Activity
     let onSave: (Double) -> Void
-    @State private var increment = 0.0
+    @State private var incrementText = ""
 
     private var unitSuffix: String {
         activity.unit.isEmpty ? "" : " \(activity.unit)"
+    }
+
+    private var incrementValue: Double {
+        let text = incrementText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: ",", with: ".")
+        return Double(text) ?? 0
     }
 
     var body: some View {
@@ -202,16 +295,26 @@ private struct QuickProgressView: View {
                 }
                 Section(
                     header: Text("本次增加"),
-                    footer: Text("添加后：\(Formatting.numberString(activity.progress + increment))\(unitSuffix)")
+                    footer: Text(
+                        incrementText.isEmpty
+                            ? "输入本次要增加的金额或次数"
+                            : "添加后：\(Formatting.numberString(activity.progress + incrementValue))\(unitSuffix)"
+                    )
                 ) {
                     HStack {
-                        TextField("填写金额或次数", value: $increment, format: .number)
+                        TextField("输入金额或次数", text: $incrementText)
                             .keyboardType(.decimalPad)
+                            .focused($inputFocused)
                         if !activity.unit.isEmpty {
                             Text(activity.unit)
                                 .foregroundColor(.secondary)
                         }
                     }
+                }
+            }
+            .onAppear {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                    inputFocused = true
                 }
             }
             .navigationTitle("添加进度")
@@ -222,10 +325,12 @@ private struct QuickProgressView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("添加") {
-                        onSave(increment)
+                        let value = incrementValue
+                        guard value > 0 else { return }
+                        onSave(value)
                         dismiss()
                     }
-                    .disabled(increment <= 0)
+                    .disabled(incrementValue <= 0)
                 }
             }
         }
