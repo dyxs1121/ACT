@@ -1,0 +1,35 @@
+workflows:
+  ios-trollstore:
+    name: Build TrollStore IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Build unsigned iOS app
+        script: |
+          set -e
+          xcodebuild \
+            -project "$CM_BUILD_DIR/ActivityLog.xcodeproj" \
+            -scheme ActivityLog \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$CM_BUILD_DIR/build/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
+            build
+
+      - name: Package IPA for TrollStore
+        script: |
+          set -e
+          APP_PATH="$CM_BUILD_DIR/build/DerivedData/Build/Products/Release-iphoneos/ActivityLog.app"
+          test -d "$APP_PATH"
+          mkdir -p "$CM_BUILD_DIR/build/package/Payload"
+          cp -R "$APP_PATH" "$CM_BUILD_DIR/build/package/Payload/"
+          cd "$CM_BUILD_DIR/build/package"
+          zip -qry "$CM_BUILD_DIR/build/ActivityLog-TrollStore.ipa" Payload
+    artifacts:
+      - build/ActivityLog-TrollStore.ipa
+      - /tmp/xcodebuild_logs/*.log
